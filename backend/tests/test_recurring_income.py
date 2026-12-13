@@ -43,7 +43,7 @@ class FakeDB:
         return list(self.incomes)
 
 
-SALARIO = Income(Decimal("7781.25"), date(2026, 3, 5), recurring=True,
+SALARIO = Income(Decimal("5000.00"), date(2026, 3, 5), recurring=True,
                  recurring_day=5, description="Salário")
 FREELA = Income(Decimal("620"), date(2026, 8, 18), description="Freela")
 
@@ -99,15 +99,15 @@ async def main():
     # ---- total do mês ----
     check("total de agosto soma recorrente + avulsa",
           await services.month_income_total(db, uuid.uuid4(), 2026, 8),
-          Decimal("8401.25"))
+          Decimal("5620.00"))
     check("total de setembro tem só a recorrente",
           await services.month_income_total(db, uuid.uuid4(), 2026, 9),
-          Decimal("7781.25"))
+          Decimal("5000.00"))
     check("mês sem renda soma zero",
           await services.month_income_total(db, uuid.uuid4(), 2026, 2), Decimal(0))
     check("um ano à frente ainda conta o salário",
           await services.month_income_total(db, uuid.uuid4(), 2027, 5),
-          Decimal("7781.25"))
+          Decimal("5000.00"))
 
     # É esta a economia: uma linha no banco valendo em muitos meses
     check("a recorrente não é duplicada mês a mês no banco",

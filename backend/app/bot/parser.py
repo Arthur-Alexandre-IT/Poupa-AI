@@ -5,7 +5,7 @@ Formatos aceitos (flags opcionais no FIM da mensagem, em qualquer ordem):
     /gasto 35.90 Alimentação Almoço essencial alta pendente
     /gasto 1200 Financeiro TV nova 6x
     /renda 500 Venda de item
-    /renda 7781,25 fixa Salário do mês
+    /renda 5000,00 fixa Salário do mês
     /conta 99.90 12 Internet #moradia essencial alta ate 11/2026
     /conta 250 15/08 IPVA parcela 2
     /editar Internet valor 120 dia 15 essencial baixa ate 12/2026

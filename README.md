@@ -83,7 +83,7 @@ npm run dev                # http://localhost:5173 (proxy /api -> :8000)
    - **Flags opcionais no fim** (qualquer ordem): `essencial` · `alta`/`baixa`
      (prioridade) · `pendente` (status) · `6x` (parcelado) —
      ex: `/gasto 600 Moradia Aluguel essencial alta`
-   - `/renda 500 Venda de item` · `/renda 7781,25 fixa Salário do mês`
+   - `/renda 500 Venda de item` · `/renda 5000,00 fixa Salário do mês`
    - `/conta 99.90 12 Internet` — conta **recorrente**, vence todo dia 12
      - Flags: `#categoria` · `essencial` · `alta`/`baixa` · `ate 11/2026`
        (repete até nov/2026, inclusive) —

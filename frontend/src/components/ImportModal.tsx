@@ -44,7 +44,7 @@ export default function ImportModal({ categories, onClose, onImported }: Props) 
     } else {
       downloadCsv('modelo-rendas.csv', [
         ['data', 'tipo', 'descricao', 'valor'],
-        ['01/07/2026', 'fixa', 'Salário do mês', '7.781,25'],
+        ['01/07/2026', 'fixa', 'Salário do mês', '5.000,00'],
         ['15/07/2026', 'extra', 'Venda de item', '500,00'],
       ])
     }

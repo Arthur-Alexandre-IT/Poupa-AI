@@ -41,7 +41,7 @@ CHARSET:1252
 <STMTTRN>
 <TRNTYPE>CREDIT
 <DTPOSTED>20260805
-<TRNAMT>7781.25
+<TRNAMT>5000.00
 <FITID>202608050002
 <NAME>SALARIO
 <MEMO>CREDITO SALARIO EMPRESA XYZ
@@ -68,7 +68,7 @@ check("SGML: quantidade de transações", len(st.transactions), 3)
 check("SGML: saída é negativa", st.transactions[0].amount, Decimal("-189.90"))
 check("SGML: data com fuso", st.transactions[0].posted, date(2026, 8, 3))
 check("SGML: memo limpo", st.transactions[0].memo, "SUPERMERCADO PAO DE ACUCAR")
-check("SGML: entrada é positiva", st.transactions[1].amount, Decimal("7781.25"))
+check("SGML: entrada é positiva", st.transactions[1].amount, Decimal("5000.00"))
 # NAME "SALARIO" já está dentro do MEMO — repetir seria ruído
 check("SGML: NAME redundante é descartado",
       st.transactions[1].memo, "CREDITO SALARIO EMPRESA XYZ")

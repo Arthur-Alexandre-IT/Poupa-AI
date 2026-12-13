@@ -460,7 +460,7 @@ function seed() {
     if (back === 5) {
       // Salário: UMA linha recorrente, não uma cópia por mês
       db.incomes.push({
-        id: randomUUID(), type: 'fixa', amount: 7781.25, description: 'Salário',
+        id: randomUUID(), type: 'fixa', amount: 5000, description: 'Salário',
         date: iso(y, m, 5), recurring: true, recurring_day: 5, recurring_until: null,
       })
     }
