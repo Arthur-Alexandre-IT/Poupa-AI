@@ -3,6 +3,7 @@ import json
 import re
 import unicodedata
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import or_, select
 from telegram import Update
@@ -189,7 +190,7 @@ async def cmd_gasto(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def cmd_renda(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """/renda 500 Venda de item  |  /renda 7781,25 fixa Salário"""
+    """/renda 500 Venda de item  |  /renda 5000,00 fixa Salário"""
     chat_id = update.effective_chat.id
     user = await _get_user(chat_id)
     if not user:
@@ -261,7 +262,7 @@ async def cmd_teto(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if cap["cap"] <= 0:
         await update.message.reply_text(
             "Ainda não há renda lançada neste mês — sem renda não há teto.\n"
-            "Lance com: /renda 7781,25 fixa Salário"
+            "Lance com: /renda 5000,00 fixa Salário"
         )
         return
 
@@ -578,7 +579,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
         return
 
-    from ..ai import call_user_ai
+    from ..ai import call_user_ai, describe_ai_error
     system = NL_EXTRACTION_PROMPT.format(
         categories=", ".join(c.name for c in categories))
     try:
@@ -587,7 +588,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                                  [{"role": "user", "content": text}])
     except Exception as exc:
         await update.message.reply_text(
-            f"⚠️ Não consegui falar com sua IA ({settings.provider}): {exc}\n"
+            f"⚠️ Não consegui falar com sua IA ({settings.provider}): {describe_ai_error(exc)}\n"
             f"Use /gasto ou /renda enquanto isso.")
         return
 

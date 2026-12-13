@@ -3,7 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..ai import DEFAULT_MODELS, DEFAULT_SYSTEM_PROMPT, build_financial_context, call_user_ai
+from ..ai import (DEFAULT_MODELS, DEFAULT_SYSTEM_PROMPT, build_financial_context,
+                  call_user_ai, describe_ai_error)
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import AISettings, User
@@ -92,7 +93,7 @@ async def _run_ai(db: AsyncSession, user: User, messages: list[dict]) -> str:
                                   settings.model, system, messages)
     except Exception as exc:  # chave inválida, cota, rede — devolve legível
         raise HTTPException(status.HTTP_502_BAD_GATEWAY,
-                            f"Erro ao chamar a IA ({settings.provider}): {exc}")
+                            f"Erro ao chamar a IA ({settings.provider}): {describe_ai_error(exc)}")
 
 
 @router.post("/analyze", response_model=AIReply)

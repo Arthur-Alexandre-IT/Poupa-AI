@@ -153,7 +153,8 @@ async def _call_gemini(api_key: str, model: str, system: str,
     async with httpx.AsyncClient(timeout=90) as http:
         resp = await http.post(
             url,
-            params={"key": api_key},
+            # Chave no header, não na URL: URL com ?key= vaza em logs e mensagens de erro
+            headers={"x-goog-api-key": api_key},
             json={
                 "system_instruction": {"parts": [{"text": system}]},
                 "contents": contents,
@@ -178,6 +179,25 @@ async def _call_openai(api_key: str, model: str, system: str,
         resp.raise_for_status()
         data = resp.json()
     return data["choices"][0]["message"]["content"]
+
+
+def describe_ai_error(exc: Exception) -> str:
+    """Mensagem de erro segura para mostrar ao usuário — nunca inclui URL ou chave."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        if code in (401, 403):
+            return f"chave de API recusada (HTTP {code}) — confira a chave no Perfil"
+        if code == 429:
+            return "limite de uso/crédito da IA atingido (HTTP 429)"
+        return f"a IA respondeu com erro HTTP {code}"
+    if isinstance(exc, httpx.TimeoutException):
+        return "a IA demorou demais para responder"
+    status = getattr(exc, "status_code", None)  # erros do SDK da Anthropic
+    if status in (401, 403):
+        return f"chave de API recusada (HTTP {status}) — confira a chave no Perfil"
+    if status:
+        return f"a IA respondeu com erro HTTP {status}"
+    return type(exc).__name__
 
 
 async def call_user_ai(provider: str, api_key: str, model: str | None,

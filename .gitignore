@@ -1,0 +1,21 @@
+# Segredos — nunca vão para o git
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Node / frontend
+node_modules/
+dist/
+*.pid
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
