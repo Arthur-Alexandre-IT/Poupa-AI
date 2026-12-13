@@ -8,11 +8,13 @@ uma rota POST que repasse o Update para application.process_update().
 from datetime import time
 from zoneinfo import ZoneInfo
 
-from telegram.ext import Application, CommandHandler, MessageHandler, filters
+from telegram.ext import (
+    Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters,
+)
 
 from ..config import settings
 from .handlers import (
-    cmd_conta, cmd_contas, cmd_editar, cmd_gasto, cmd_pagar, cmd_renda,
+    cb_desfazer, cmd_conta, cmd_contas, cmd_desfazer, cmd_editar, cmd_gasto, cmd_pagar, cmd_renda,
     cmd_saldo, cmd_start, cmd_teto, handle_text,
 )
 from .insights import send_monthly_insights
@@ -30,6 +32,8 @@ def build_application() -> Application:
     application.add_handler(CommandHandler("contas", cmd_contas))
     application.add_handler(CommandHandler("editar", cmd_editar))
     application.add_handler(CommandHandler("pagar", cmd_pagar))
+    application.add_handler(CommandHandler("desfazer", cmd_desfazer))
+    application.add_handler(CallbackQueryHandler(cb_desfazer, pattern=r"^undo:"))
     # Texto livre (sem comando): a IA do usuário interpreta e lança sozinha
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
 

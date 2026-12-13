@@ -19,6 +19,7 @@ from .parser import (
     EDIT_USAGE, ParseError, description_with_category, parse_bill,
     parse_edit_bill, parse_expense, parse_income,
 )
+from .undo import CALLBACK_CANCEL, choose_kind, describe_group, group_token
 
 PRIORITY_LABEL = {"alta": "▲ Alta", "media": "– Média", "baixa": "▽ Baixa"}
 
@@ -515,6 +516,103 @@ async def cmd_pagar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if alert:
             lines.append(alert)
     await update.message.reply_text("\n".join(lines))
+
+
+# --------------------------------------------------------------- /desfazer
+async def _last_group(db, user: User):
+    """Último lançamento do usuário (gasto ou renda), já agrupado.
+
+    Devolve (kind, linhas ORM, linhas descritivas, pagamentos de conta) ou None.
+    """
+    from sqlalchemy import func
+    exp_ts = await db.scalar(select(func.max(Expense.created_at))
+                             .where(Expense.user_id == user.id))
+    inc_ts = await db.scalar(select(func.max(Income.created_at))
+                             .where(Income.user_id == user.id))
+    kind = choose_kind(exp_ts, inc_ts)
+    if kind is None:
+        return None
+
+    cats = {c.id: f"{c.icon} {c.name}" for c in await db.scalars(select(Category))}
+    payments = []
+    if kind == "gasto":
+        rows = (await db.scalars(select(Expense).where(
+            Expense.user_id == user.id, Expense.created_at == exp_ts))).all()
+        payments = (await db.scalars(select(BillPayment).where(
+            BillPayment.expense_id.in_([r.id for r in rows])))).all()
+    else:
+        rows = (await db.scalars(select(Income).where(
+            Income.user_id == user.id, Income.created_at == inc_ts))).all()
+
+    bill_names = {}
+    for p in payments:
+        bill = await db.get(Bill, p.bill_id)
+        bill_names[p.expense_id] = bill.name if bill else "conta"
+    info = [{
+        "amount": r.amount, "description": r.description, "date": r.date,
+        "category": cats.get(getattr(r, "category_id", None)),
+        "paid_bill": bill_names.get(r.id),
+    } for r in rows]
+    return kind, rows, info, payments
+
+
+async def cmd_desfazer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/desfazer — mostra o último lançamento e pede confirmação para apagar."""
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+    user = await _get_user(update.effective_chat.id)
+    if not user:
+        await update.message.reply_text(NOT_LINKED)
+        return
+
+    async with SessionLocal() as db:
+        found = await _last_group(db, user)
+    if not found:
+        await update.message.reply_text("Não há lançamentos para desfazer.")
+        return
+    kind, rows, info, _ = found
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton("🗑 Apagar", callback_data=group_token(kind, [r.id for r in rows])),
+        InlineKeyboardButton("Cancelar", callback_data=CALLBACK_CANCEL),
+    ]])
+    await update.message.reply_text(
+        "Apagar o último lançamento?\n\n" + describe_group(kind, info, date.today()),
+        reply_markup=keyboard)
+
+
+async def cb_desfazer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Clique nos botões do /desfazer. Só apaga se ainda for o último lançamento."""
+    query = update.callback_query
+    await query.answer()
+    if query.data == CALLBACK_CANCEL:
+        await query.edit_message_text("Ok, nada foi apagado.")
+        return
+
+    # O botão só vale para o dono do chat vinculado (chat privado: id do chat = id da pessoa)
+    user = await _get_user(query.message.chat.id)
+    if not user or query.from_user.id != user.telegram_chat_id:
+        await query.edit_message_text("⚠️ Este botão não é seu.")
+        return
+
+    async with SessionLocal() as db:
+        found = await _last_group(db, user)
+        if not found or group_token(found[0], [r.id for r in found[1]]) != query.data:
+            await query.edit_message_text(
+                "⚠️ Esse já não é o último lançamento — nada foi apagado. "
+                "Mande /desfazer de novo.")
+            return
+        kind, rows, info, payments = found
+        for p in payments:
+            bill = await db.get(Bill, p.bill_id)
+            if bill and not bill.recurring:
+                bill.active = True  # conta única volta para a lista
+            await db.delete(p)
+        for r in rows:
+            await db.delete(r)
+        await db.commit()
+
+    await query.edit_message_text(
+        "🗑 Apagado:\n" + describe_group(kind, info, date.today()))
 
 
 # ------------------------------------------------ Linguagem natural (IA)
