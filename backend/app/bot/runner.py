@@ -15,7 +15,7 @@ from telegram.ext import (
 from ..config import settings
 from .handlers import (
     cb_desfazer, cmd_conta, cmd_contas, cmd_desfazer, cmd_editar, cmd_gasto, cmd_pagar, cmd_renda,
-    cmd_saldo, cmd_start, cmd_teto, handle_text, handle_voice,
+    cmd_saldo, cmd_start, cmd_teto, handle_photo, handle_text, handle_voice,
 )
 from .insights import send_monthly_insights
 from .reminders import send_due_bill_reminders
@@ -38,6 +38,8 @@ def build_application() -> Application:
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     # Áudio: transcreve pela IA do usuário (Gemini/OpenAI) e lança como texto
     application.add_handler(MessageHandler(filters.VOICE | filters.AUDIO, handle_voice))
+    # Foto do cupom/comprovante: a IA lê o total e lança
+    application.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, handle_photo))
 
     # Lembrete diário: contas que vencem hoje e amanhã
     application.job_queue.run_daily(

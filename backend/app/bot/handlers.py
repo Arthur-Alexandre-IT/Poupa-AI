@@ -68,7 +68,9 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 await db.commit()
                 await update.message.reply_text(
                     f"✅ Conta vinculada, {user.name}!\n\n"
-                    "Com IA conectada no perfil, é só escrever: \"almoço 35,90\" 🤖\n\n"
+                    "Com IA conectada no perfil, é só escrever: \"almoço 35,90\" 🤖\n"
+                    "🎙 Ou mande um áudio (\"gastei 40 no Uber\") — IA Gemini ou OpenAI\n"
+                    "🧾 Ou mande a foto do cupom/comprovante\n\n"
                     "Comandos:\n"
                     "• /gasto 35.90 Alimentação Almoço [essencial · alta/baixa · pendente · 6x]\n"
                     "• /renda 500 Venda de item\n"
@@ -77,7 +79,8 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                     "• /contas — vencimentos do mês\n"
                     "• /pagar Internet — quita a conta do mês\n"
                     "• /teto — quanto do teto de gastos você já usou\n"
-                    "• /saldo — resumo do mês\n\n"
+                    "• /saldo — resumo do mês\n"
+                    "• /desfazer — apaga o último lançamento (pede confirmação)\n\n"
                     "Todo dia 1º eu mando o fechamento do mês 📅"
                 )
                 return
@@ -87,8 +90,9 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = await _get_user(chat_id)
     if user:
         await update.message.reply_text(
-            f"Olá, {user.name}! Escreva livremente (ex: \"almoço 35,90\") ou use: "
-            "/gasto, /renda, /conta, /editar, /contas, /pagar, /teto, /saldo."
+            f"Olá, {user.name}! Escreva livremente (ex: \"almoço 35,90\"), mande um "
+            "áudio ou a foto do cupom, ou use: /gasto, /renda, /conta, /editar, "
+            "/contas, /pagar, /teto, /saldo, /desfazer."
         )
     else:
         await update.message.reply_text(NOT_LINKED)
@@ -856,3 +860,79 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     await update.message.reply_text(f"🎙 Entendi: «{text}»")
     await _interpret_text(update, user, settings, categories, text)
+
+
+# ------------------------------------------------------------ Foto do cupom
+MAX_IMAGE_BYTES = 5 * 1024 * 1024   # limite do Claude por imagem
+IMAGE_MIMES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+
+RECEIPT_PROMPT = """\
+Esta é a foto de um cupom fiscal, nota ou comprovante de pagamento. Extraia UM \
+lançamento no JSON pedido:
+- "tipo": "gasto" (ou "renda" se for comprovante de dinheiro RECEBIDO, ex.: PIX \
+recebido); null se a imagem não for um comprovante.
+- "valor": o TOTAL pago (use o total impresso; ignore troco). Se não der para ler \
+o total, use 0.
+- "descricao": nome do estabelecimento + resumo curto dos itens \
+(ex.: "Padaria Pão Quente — café e pão"), máx. 60 caracteres.
+- "parcelas": só se aparecer "em Nx"/"parcelado em N".
+- "categoria", "essencial" e "prioridade" como de costume."""
+
+
+async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Foto do cupom/comprovante: a IA do usuário lê o total e lança."""
+    user = await _get_user(update.effective_chat.id)
+    if not user:
+        await update.message.reply_text(NOT_LINKED)
+        return
+
+    message = update.message
+    if message.photo:
+        media, mime = message.photo[-1], "image/jpeg"   # maior resolução
+    elif message.document and (message.document.mime_type or "") in IMAGE_MIMES:
+        media, mime = message.document, message.document.mime_type
+    else:
+        await message.reply_text("🧾 Mande o cupom como foto (JPG/PNG).")
+        return
+    if (media.file_size or 0) > MAX_IMAGE_BYTES:
+        await message.reply_text("📦 Imagem grande demais (máx. 5 MB). Mande como foto, não como arquivo.")
+        return
+
+    settings, categories = await _ai_context(user)
+    if settings is None:
+        await message.reply_text(NO_AI)
+        return
+
+    from ..ai import call_user_ai_with_image, describe_ai_error
+    file = await context.bot.get_file(media.file_id)
+    image = bytes(await file.download_as_bytearray())
+    caption = (message.caption or "").strip()
+    prompt = RECEIPT_PROMPT + (f"\n\nLegenda enviada junto: \"{caption}\"" if caption else "")
+    system = NL_EXTRACTION_PROMPT.format(
+        categories=", ".join(c.name for c in categories))
+    try:
+        raw = await call_user_ai_with_image(settings.provider, settings.api_key,
+                                            settings.model, system, prompt, image, mime)
+    except Exception as exc:
+        await message.reply_text(
+            f"⚠️ Não consegui ler o cupom com sua IA ({settings.provider}): "
+            f"{describe_ai_error(exc)}")
+        return
+
+    data = _extract_json(raw)
+    if not data or data.get("tipo") not in ("gasto", "renda"):
+        await message.reply_text(
+            "🤔 Não reconheci um cupom ou comprovante nessa foto. "
+            "Tente uma foto mais nítida ou mande por texto (\"padaria 23,50\").")
+        return
+    try:
+        total = Decimal(str(data.get("valor") or 0))
+    except Exception:
+        total = Decimal(0)
+    if total <= 0:
+        await message.reply_text(
+            "🧾 Não consegui ler o total do cupom. Mande o valor por texto, "
+            "ex: \"padaria 23,50\".")
+        return
+    await _launch_from_ai_data(update, user, categories, data,
+                               caption or "Cupom", header="🧾 Li o cupom e lancei!")

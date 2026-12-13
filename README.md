@@ -79,6 +79,14 @@ npm run dev                # http://localhost:5173 (proxy /api -> :8000)
      `almoço 35,90`, `recebi 500 de um freela`, `tv 1200 em 6x` — a IA do
      usuário interpreta valor, categoria, essencial, prioridade e parcelas,
      lança sozinha e confirma.
+   - **Áudio** 🎙: mande uma mensagem de voz (até 60s) — ex.: "gastei 40 no
+     Uber". O bot transcreve, responde `🎙 Entendi: «…»` e lança pelo mesmo
+     caminho do texto livre. Precisa de **Gemini ou OpenAI** conectado (Claude
+     não aceita áudio); a OpenAI usa `gpt-4o-mini-transcribe`.
+   - **Foto do cupom** 🧾: mande a foto do cupom fiscal ou comprovante (a
+     legenda vira contexto). A IA lê o **total pago**, o estabelecimento e a
+     categoria e lança; se não achar o total, pede o valor por texto. Funciona
+     com os 3 provedores (visão).
    - `/gasto 35.90 Alimentação Almoço no centro`
    - **Flags opcionais no fim** (qualquer ordem): `essencial` · `alta`/`baixa`
      (prioridade) · `pendente` (status) · `6x` (parcelado) —
@@ -97,6 +105,10 @@ npm run dev                # http://localhost:5173 (proxy /api -> :8000)
    - `/pagar Internet` — quita a conta do mês e lança o gasto automaticamente
    - `/teto` — % do teto de gastos já usado, com barra de progresso
    - `/saldo` — resumo do mês direto no chat
+   - `/desfazer` — mostra o último lançamento (gasto ou renda, feito pelo bot
+     ou pela web) e apaga só depois do clique em **🗑 Apagar**. Compra parcelada
+     sai inteira (todas as parcelas); se o gasto veio de `/pagar`, a conta volta
+     a ficar pendente no mês.
 
 ### Insight mensal automático
 
