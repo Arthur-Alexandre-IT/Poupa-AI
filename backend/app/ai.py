@@ -16,6 +16,10 @@ from anthropic import AsyncAnthropic
 from sqlalchemy import extract, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .ai_media import (
+    AUDIO_PROVIDERS, OPENAI_TRANSCRIBE_MODEL, audio_filename, gemini_audio_parts,
+    image_user_message,
+)
 from .models import Category, Expense, Income, User, VaultDeposit
 from .services import spending_cap_status, survival_total, user_bills_for_month
 
@@ -147,7 +151,8 @@ async def _call_gemini(api_key: str, model: str, system: str,
            f"{model}:generateContent")
     contents = [
         {"role": "user" if m["role"] == "user" else "model",
-         "parts": [{"text": m["content"]}]}
+         # mensagem multimodal (ai_media.image_user_message) já vem com "parts"
+         "parts": m["parts"] if "parts" in m else [{"text": m["content"]}]}
         for m in messages
     ]
     async with httpx.AsyncClient(timeout=90) as http:
@@ -211,6 +216,44 @@ async def call_user_ai(provider: str, api_key: str, model: str | None,
     if provider == "openai":
         return await _call_openai(api_key, resolved_model, system, messages)
     raise ValueError(f"Provedor não suportado: {provider}")
+
+
+# ------------------------------------------------------ Imagem e áudio
+async def call_user_ai_with_image(provider: str, api_key: str, model: str | None,
+                                  system: str, text: str, image: bytes,
+                                  mime: str = "image/jpeg") -> str:
+    """Pergunta à IA do usuário sobre uma imagem (os 3 provedores têm visão)."""
+    return await call_user_ai(provider, api_key, model, system,
+                              [image_user_message(provider, mime, image, text)])
+
+
+async def transcribe_audio(provider: str, api_key: str, model: str | None,
+                           audio: bytes, mime: str = "audio/ogg") -> str:
+    """Transcreve áudio pela IA do usuário. Claude não aceita áudio: ValueError."""
+    if provider not in AUDIO_PROVIDERS:
+        raise ValueError("audio_nao_suportado")
+    if provider == "gemini":
+        resolved = model or DEFAULT_MODELS["gemini"]
+        url = (f"https://generativelanguage.googleapis.com/v1beta/models/"
+               f"{resolved}:generateContent")
+        async with httpx.AsyncClient(timeout=90) as http:
+            resp = await http.post(
+                url, headers={"x-goog-api-key": api_key},
+                json={"contents": [{"role": "user",
+                                    "parts": gemini_audio_parts(mime, audio)}]},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    async with httpx.AsyncClient(timeout=90) as http:
+        resp = await http.post(
+            "https://api.openai.com/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            data={"model": OPENAI_TRANSCRIBE_MODEL, "language": "pt"},
+            files={"file": (audio_filename(mime), audio, mime)},
+        )
+        resp.raise_for_status()
+        return resp.json()["text"].strip()
 
 
 # ------------------------------------------- Categorização de extrato (OFX)

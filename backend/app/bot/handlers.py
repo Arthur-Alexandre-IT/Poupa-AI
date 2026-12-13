@@ -650,19 +650,8 @@ def _extract_json(raw: str) -> dict | None:
         return None
 
 
-async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Mensagem sem comando: a IA do usuário interpreta e lança sozinha.
-
-    Ex: "almoço 35,90" → gasto de R$ 35,90 em Alimentação.
-    """
-    text = (update.message.text or "").strip()
-    if not text:
-        return
-    user = await _get_user(update.effective_chat.id)
-    if not user:
-        await update.message.reply_text(NOT_LINKED)
-        return
-
+async def _ai_context(user: User):
+    """Configuração de IA do usuário e as categorias dele (globais + próprias)."""
     async with SessionLocal() as db:
         settings = await db.scalar(
             select(AISettings).where(AISettings.user_id == user.id))
@@ -670,30 +659,23 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             select(Category).where(or_(Category.user_id.is_(None),
                                        Category.user_id == user.id))
         )
-        categories = rows.all()
+        return settings, rows.all()
 
-    if settings is None:
-        await update.message.reply_text(
-            "Para lançar escrevendo livremente (ex: \"almoço 35,90\"), conecte "
-            "sua IA no Perfil do app. Sem IA, use os comandos:\n"
-            "/gasto 35.90 Alimentação Almoço · /renda 500 Venda"
-        )
-        return
 
-    from ..ai import call_user_ai, describe_ai_error
-    system = NL_EXTRACTION_PROMPT.format(
-        categories=", ".join(c.name for c in categories))
-    try:
-        raw = await call_user_ai(settings.provider, settings.api_key,
-                                 settings.model, system,
-                                 [{"role": "user", "content": text}])
-    except Exception as exc:
-        await update.message.reply_text(
-            f"⚠️ Não consegui falar com sua IA ({settings.provider}): {describe_ai_error(exc)}\n"
-            f"Use /gasto ou /renda enquanto isso.")
-        return
+NO_AI = (
+    "Para lançar escrevendo livremente (ex: \"almoço 35,90\"), por áudio ou por "
+    "foto do cupom, conecte sua IA no Perfil do app. Sem IA, use os comandos:\n"
+    "/gasto 35.90 Alimentação Almoço · /renda 500 Venda"
+)
 
-    data = _extract_json(raw)
+
+async def _launch_from_ai_data(update: Update, user: User, categories: list,
+                               data: dict | None, original_text: str,
+                               header: str = "🤖 Entendi e lancei!") -> None:
+    """JSON extraído pela IA → grava gasto/renda (parcelas, categoria, alertas) → responde.
+
+    Caminho único para texto livre, áudio (transcrição) e foto do cupom.
+    """
     if not data or data.get("tipo") not in ("gasto", "renda"):
         await update.message.reply_text(
             "🤔 Não entendi como um lançamento. Tente algo como "
@@ -708,7 +690,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             "🤔 Não identifiquei o valor. Tente \"almoço 35,90\".")
         return
 
-    description = (data.get("descricao") or text)[:120]
+    description = (data.get("descricao") or original_text)[:120]
     today = date.today()
 
     if data["tipo"] == "renda":
@@ -718,9 +700,9 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                           description=description))
             await db.commit()
         await update.message.reply_text(
-            f"🤖 Entendi como renda {income_type}!\n"
-            f"💰 {BRL(amount)} — {description}\n"
-            f"(errado? apague em Lançamentos no app)")
+            f"{header}\n"
+            f"💰 Renda {income_type}: {BRL(amount)} — {description}\n"
+            f"(errado? /desfazer)")
         return
 
     priority = data.get("prioridade") if data.get("prioridade") in ("alta", "media", "baixa") else "media"
@@ -758,7 +740,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                                               today.year, today.month)
 
     lines = [
-        "🤖 Entendi e lancei!",
+        header,
         f"💸 {BRL(amount)}" + (f" em {installments}× de {BRL(first_amount)}"
                                if installments > 1 else ""),
         f"Categoria: {category.icon} {category.name}",
@@ -780,5 +762,97 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                              budget["limit"], category.name)
         if alert:
             lines.append(alert)
-    lines.append("(errado? corrija em Lançamentos no app)")
+    lines.append("(errado? /desfazer)")
     await update.message.reply_text("\n".join(lines))
+
+
+async def _interpret_text(update: Update, user: User, settings, categories: list,
+                          text: str) -> None:
+    """Manda o texto para a IA do usuário extrair o lançamento e grava."""
+    from ..ai import call_user_ai, describe_ai_error
+    system = NL_EXTRACTION_PROMPT.format(
+        categories=", ".join(c.name for c in categories))
+    try:
+        raw = await call_user_ai(settings.provider, settings.api_key,
+                                 settings.model, system,
+                                 [{"role": "user", "content": text}])
+    except Exception as exc:
+        await update.message.reply_text(
+            f"⚠️ Não consegui falar com sua IA ({settings.provider}): {describe_ai_error(exc)}\n"
+            f"Use /gasto ou /renda enquanto isso.")
+        return
+    await _launch_from_ai_data(update, user, categories, _extract_json(raw), text)
+
+
+async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Mensagem sem comando: a IA do usuário interpreta e lança sozinha.
+
+    Ex: "almoço 35,90" → gasto de R$ 35,90 em Alimentação.
+    """
+    text = (update.message.text or "").strip()
+    if not text:
+        return
+    user = await _get_user(update.effective_chat.id)
+    if not user:
+        await update.message.reply_text(NOT_LINKED)
+        return
+    settings, categories = await _ai_context(user)
+    if settings is None:
+        await update.message.reply_text(NO_AI)
+        return
+    await _interpret_text(update, user, settings, categories, text)
+
+
+# ------------------------------------------------------------------ Áudio
+MAX_AUDIO_SECONDS = 60
+MAX_FILE_BYTES = 10 * 1024 * 1024
+
+
+async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Mensagem de voz/áudio: transcreve pela IA do usuário e lança como texto livre."""
+    user = await _get_user(update.effective_chat.id)
+    if not user:
+        await update.message.reply_text(NOT_LINKED)
+        return
+    media = update.message.voice or update.message.audio
+    if media is None:
+        return
+    if (media.duration or 0) > MAX_AUDIO_SECONDS:
+        await update.message.reply_text(
+            f"⏱ Áudio muito longo — mande até {MAX_AUDIO_SECONDS}s "
+            "(ex: \"gastei 40 no Uber\").")
+        return
+    if (media.file_size or 0) > MAX_FILE_BYTES:
+        await update.message.reply_text("📦 Arquivo grande demais. Mande um áudio curto.")
+        return
+
+    settings, categories = await _ai_context(user)
+    if settings is None:
+        await update.message.reply_text(NO_AI)
+        return
+
+    from ..ai import AUDIO_PROVIDERS, describe_ai_error, transcribe_audio
+    if settings.provider not in AUDIO_PROVIDERS:
+        await update.message.reply_text(
+            "🎙 Sua IA conectada (Claude) não entende áudio. Para lançar por voz, "
+            "conecte Gemini ou OpenAI no Perfil do app.\n"
+            "Enquanto isso, mande por texto (\"uber 40\") ou foto do cupom.")
+        return
+
+    file = await context.bot.get_file(media.file_id)
+    audio = bytes(await file.download_as_bytearray())
+    mime = getattr(media, "mime_type", None) or "audio/ogg"
+    try:
+        text = await transcribe_audio(settings.provider, settings.api_key,
+                                      settings.model, audio, mime)
+    except Exception as exc:
+        await update.message.reply_text(
+            f"⚠️ Não consegui transcrever com sua IA ({settings.provider}): "
+            f"{describe_ai_error(exc)}")
+        return
+    if not text:
+        await update.message.reply_text("🤔 Não entendi o áudio. Tente de novo, mais perto do microfone.")
+        return
+
+    await update.message.reply_text(f"🎙 Entendi: «{text}»")
+    await _interpret_text(update, user, settings, categories, text)
