@@ -10,12 +10,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .bot.runner import build_application, start_bot, stop_bot
 from .config import settings
+from .crypto import encrypt_legacy_ai_keys
+from .database import engine
 from .routers import (ai, auth, bills, budgets, cards, dashboard, imports,
                       purchase_plans, transactions)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await encrypt_legacy_ai_keys(engine)  # chaves de IA antigas em texto puro
     bot_app = build_application()
     await start_bot(bot_app)
     yield

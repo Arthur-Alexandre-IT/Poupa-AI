@@ -11,6 +11,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from .crypto import EncryptedText
+
 
 class Base(DeclarativeBase):
     pass
@@ -160,7 +162,8 @@ class AISettings(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
     provider: Mapped[str] = mapped_column(Text)
-    api_key: Mapped[str] = mapped_column(Text)
+    # Criptografada (Fernet, prefixo enc:v1:); lida já em texto puro
+    api_key: Mapped[str] = mapped_column(EncryptedText)
     model: Mapped[str | None] = mapped_column(Text)
     system_prompt: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

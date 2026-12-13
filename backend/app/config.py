@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     database_url: str
     telegram_bot_token: str
     jwt_secret: str
+    # Chave Fernet que criptografa as chaves de IA dos usuários no banco
+    ai_key_encryption_key: str
     jwt_expire_minutes: int = 1440
     frontend_origin: str = "http://localhost:5173"
     # Horário do lembrete diário de vencimentos
