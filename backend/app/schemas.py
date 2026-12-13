@@ -1,6 +1,6 @@
 """Modelos Pydantic — contratos de entrada/saída da API."""
 import uuid
-from datetime import date
+import datetime as dt
 from decimal import Decimal
 from typing import Literal
 
@@ -108,11 +108,11 @@ class IncomeCreate(BaseModel):
     type: IncomeType = IncomeType.extra
     amount: Decimal = Field(gt=0)
     description: str | None = None
-    date: date | None = None
+    date: dt.date | None = None
     # Recorrente = uma linha que vale todo mês, no dia `recurring_day`
     recurring: bool = False
     recurring_day: int | None = Field(default=None, ge=1, le=31)
-    recurring_until: date | None = None
+    recurring_until: dt.date | None = None
 
 
 # Saídas usam float para serializar como número JSON (Decimal viraria string)
@@ -123,10 +123,10 @@ class IncomeOut(BaseModel):
     type: IncomeType
     amount: float
     description: str | None
-    date: date              # no mês consultado, já resolvida
+    date: dt.date              # no mês consultado, já resolvida
     recurring: bool = False
     recurring_day: int | None = None
-    recurring_until: date | None = None
+    recurring_until: dt.date | None = None
 
 
 Priority = Literal["alta", "media", "baixa"]
@@ -141,7 +141,7 @@ class ExpenseCreate(BaseModel):
     essential: bool = False
     priority: Priority = "media"
     due_day: int | None = Field(default=None, ge=1, le=31)
-    date: date | None = None
+    date: dt.date | None = None
     card_id: uuid.UUID | None = None   # pago no cartão? null = dinheiro/débito/pix
 
 
@@ -153,7 +153,7 @@ class ExpenseUpdate(BaseModel):
     status: ExpenseStatus | None = None
     essential: bool | None = None
     priority: Priority | None = None
-    date: date | None = None
+    date: dt.date | None = None
     card_id: uuid.UUID | None = None
 
 
@@ -168,7 +168,7 @@ class ExpenseOut(BaseModel):
     essential: bool
     priority: str
     due_day: int | None
-    date: date
+    date: dt.date
     card_id: uuid.UUID | None
 
 
@@ -176,10 +176,10 @@ class IncomeUpdate(BaseModel):
     type: IncomeType | None = None
     amount: Decimal | None = Field(default=None, gt=0)
     description: str | None = None
-    date: date | None = None
+    date: dt.date | None = None
     recurring: bool | None = None
     recurring_day: int | None = Field(default=None, ge=1, le=31)
-    recurring_until: date | None = None
+    recurring_until: dt.date | None = None
 
 
 # ---------------------------------------------------------------------- Meta
@@ -207,7 +207,7 @@ class VaultDepositCreate(BaseModel):
     amount: Decimal = Field(gt=0)
     kind: VaultKind = "deposito"
     description: str | None = None
-    date: date | None = None
+    date: dt.date | None = None
 
 
 class VaultMovementOut(BaseModel):
@@ -216,7 +216,7 @@ class VaultMovementOut(BaseModel):
     id: uuid.UUID
     amount: float          # com sinal: negativo = saque
     description: str | None
-    date: date
+    date: dt.date
 
 
 class VaultBalance(BaseModel):
@@ -232,11 +232,11 @@ class BillCreate(BaseModel):
     amount: Decimal = Field(gt=0)
     category_id: int | None = None
     recurring: bool = True
-    recurring_until: date | None = None                      # último mês (inclusive)
+    recurring_until: dt.date | None = None                      # último mês (inclusive)
     essential: bool = False
     priority: Priority = "media"
     due_day: int | None = Field(default=None, ge=1, le=31)   # recorrente
-    due_date: date | None = None                             # única
+    due_date: dt.date | None = None                             # única
 
 
 class BillUpdate(BaseModel):
@@ -245,11 +245,11 @@ class BillUpdate(BaseModel):
     amount: Decimal | None = Field(default=None, gt=0)
     category_id: int | None = None
     recurring: bool | None = None
-    recurring_until: date | None = None
+    recurring_until: dt.date | None = None
     essential: bool | None = None
     priority: Priority | None = None
     due_day: int | None = Field(default=None, ge=1, le=31)
-    due_date: date | None = None
+    due_date: dt.date | None = None
 
 
 class BillInstanceOut(BaseModel):
@@ -259,10 +259,10 @@ class BillInstanceOut(BaseModel):
     amount: float
     category_id: int | None
     recurring: bool
-    recurring_until: date | None
+    recurring_until: dt.date | None
     essential: bool
     priority: str
-    due: date
+    due: dt.date
     paid: bool
 
 
@@ -316,7 +316,7 @@ class PurchasePlanCreate(BaseModel):
     name: str = Field(min_length=1)
     amount: Decimal = Field(gt=0)
     category_id: int | None = None
-    target_date: date                                   # quando pretendo comprar
+    target_date: dt.date                                   # quando pretendo comprar
     installments: int = Field(default=1, ge=1, le=60)   # 1 = à vista
     priority: Priority = "media"
     use_vault: bool = False
@@ -328,7 +328,7 @@ class PurchasePlanUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1)
     amount: Decimal | None = Field(default=None, gt=0)
     category_id: int | None = None
-    target_date: date | None = None
+    target_date: dt.date | None = None
     installments: int | None = Field(default=None, ge=1, le=60)
     priority: Priority | None = None
     use_vault: bool | None = None
@@ -343,7 +343,7 @@ class PurchasePlanOut(BaseModel):
     name: str
     amount: float
     category_id: int | None
-    target_date: date
+    target_date: dt.date
     installments: int
     priority: str
     use_vault: bool
@@ -417,7 +417,7 @@ TransactionKind = Literal["gasto", "renda"]
 class OfxPreviewRow(BaseModel):
     """Uma linha do extrato já interpretada, antes de virar lançamento."""
     fitid: str
-    date: date
+    date: dt.date
     amount: float             # sempre positivo — o sinal virou `kind`
     memo: str                 # texto cru do banco, para conferência
     trntype: str
@@ -433,8 +433,8 @@ class OfxPreviewRow(BaseModel):
 class OfxPreview(BaseModel):
     account: str | None
     bank: str | None
-    start: date | None
-    end: date | None
+    start: dt.date | None
+    end: dt.date | None
     total_found: int
     new_count: int
     duplicate_count: int
@@ -446,7 +446,7 @@ class OfxPreview(BaseModel):
 class OfxConfirmRow(BaseModel):
     """Linha aprovada pelo usuário — já com as edições feitas na tela."""
     fitid: str
-    date: date
+    date: dt.date
     amount: Decimal = Field(gt=0)
     kind: TransactionKind
     category_id: int | None = None
@@ -508,7 +508,7 @@ class CreditCardOut(BaseModel):
 
 class InvoiceExpense(BaseModel):
     id: uuid.UUID
-    date: date
+    date: dt.date
     amount: float
     description: str | None
     category_id: int
@@ -522,9 +522,9 @@ class CardInvoice(BaseModel):
     """
     card_id: uuid.UUID
     card_name: str
-    closing: date          # quando fechou
-    due: date              # quando vence
-    period_start: date     # fechamento anterior (exclusivo)
+    closing: dt.date          # quando fechou
+    due: dt.date              # quando vence
+    period_start: dt.date     # fechamento anterior (exclusivo)
     total: float
     card_limit: float | None
     limit_used_percent: float | None
