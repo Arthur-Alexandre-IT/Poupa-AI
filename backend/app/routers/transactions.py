@@ -1,5 +1,6 @@
 """CRUD de rendas, gastos, cofre e categorias."""
 import uuid
+from calendar import monthrange
 from datetime import date
 from decimal import Decimal
 
@@ -169,8 +170,8 @@ async def list_expenses(year: int, month: int, user: User = Depends(get_current_
     rows = await db.scalars(
         select(Expense).where(
             Expense.user_id == user.id,
-            Expense.date.between(f"{year}-{month:02d}-01",
-                                 f"{year}-{month:02d}-31"),
+            Expense.date.between(date(year, month, 1),
+                                 date(year, month, monthrange(year, month)[1])),
         ).order_by(Expense.date.desc())
     )
     return rows.all()
