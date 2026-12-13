@@ -144,6 +144,11 @@ def parse_expense(args: list[str]) -> ExpenseCommand:
     )
 
 
+def description_with_category(category: str, description: str | None) -> str:
+    """Categoria inexistente: a palavra não se perde, vira início da descrição."""
+    return f"{category} {description}" if description else category
+
+
 @dataclass
 class BillCommand:
     amount: Decimal

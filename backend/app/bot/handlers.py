@@ -16,8 +16,8 @@ from ..services import (
     spending_cap_status, user_bills_for_month,
 )
 from .parser import (
-    EDIT_USAGE, ParseError, parse_bill, parse_edit_bill, parse_expense,
-    parse_income,
+    EDIT_USAGE, ParseError, description_with_category, parse_bill,
+    parse_edit_bill, parse_expense, parse_income,
 )
 
 PRIORITY_LABEL = {"alta": "▲ Alta", "media": "– Média", "baixa": "▽ Baixa"}
@@ -116,9 +116,12 @@ async def cmd_gasto(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         categories = rows.all()
         wanted = _normalize(cmd.category)
         category = next((c for c in categories if _normalize(c.name) == wanted), None)
+        description = cmd.description
         if category is None:
             category = next((c for c in categories if c.name == "Outros"), categories[0])
-            note = f"\n⚠️ Categoria '{cmd.category}' não existe — lancei em {category.icon} {category.name}."
+            description = description_with_category(cmd.category, cmd.description)
+            note = (f"\n⚠️ Não achei a categoria '{cmd.category}' — lancei em "
+                    f"{category.icon} {category.name} com '{cmd.category}' na descrição.")
         else:
             note = ""
 
@@ -129,7 +132,7 @@ async def cmd_gasto(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             from ..services import build_installments
             parts = build_installments(cmd.amount, cmd.installments, today)
             first_amount = parts[0][0]
-            base_desc = cmd.description or f"Compra em {cmd.installments}x"
+            base_desc = description or f"Compra em {cmd.installments}x"
             for i, (amount, when) in enumerate(parts):
                 db.add(Expense(
                     user_id=user.id, category_id=category.id, amount=amount,
@@ -139,7 +142,7 @@ async def cmd_gasto(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 ))
         else:
             db.add(Expense(user_id=user.id, category_id=category.id,
-                           amount=cmd.amount, description=cmd.description,
+                           amount=cmd.amount, description=description,
                            status=cmd.status, essential=cmd.essential,
                            priority=cmd.priority))
         await db.commit()
@@ -154,7 +157,7 @@ async def cmd_gasto(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "💸 Compra parcelada registrada!",
             f"Total: {BRL(cmd.amount)} em {cmd.installments}× de {BRL(first_amount)}",
             f"Categoria: {category.icon} {category.name}",
-            f"Descrição: {cmd.description or '—'}{note}",
+            f"Descrição: {description or '—'}{note}",
             f"1ª parcela hoje; demais lançadas como pendentes nos próximos meses.",
         ]
     else:
@@ -162,7 +165,7 @@ async def cmd_gasto(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "💸 Gasto registrado!",
             f"Valor: {BRL(cmd.amount)}",
             f"Categoria: {category.icon} {category.name}",
-            f"Descrição: {cmd.description or '—'}{note}",
+            f"Descrição: {description or '—'}{note}",
         ]
     extras = []
     if cmd.essential:
